@@ -1,0 +1,194 @@
+{
+  "section": {
+    "name": "Central to Terminus",
+    "base_time": "08:00:00",
+    "stations": [
+      { "id": "CEN", "name": "Central",   "distance_km": 0  },
+      { "id": "PKT", "name": "Park Town", "distance_km": 4  },
+      { "id": "JUN", "name": "Junction",  "distance_km": 9  },
+      { "id": "RIV", "name": "Riverside", "distance_km": 16 },
+      { "id": "HIL", "name": "Hillview",  "distance_km": 25 },
+      { "id": "WST", "name": "Westgate",  "distance_km": 32 },
+      { "id": "TER", "name": "Terminus",  "distance_km": 40 }
+    ]
+  },
+  "trains": [
+    {
+      "id": "UL01", "label": "UL01", "direction": "up", "category": "local",
+      "stops": [
+        { "station_id": "CEN", "arr": null,       "dep": "08:00:00" },
+        { "station_id": "PKT", "arr": "08:05:24", "dep": "08:06:09" },
+        { "station_id": "JUN", "arr": "08:12:54", "dep": "08:13:39" },
+        { "station_id": "RIV", "arr": "08:23:09", "dep": "08:23:54" },
+        { "station_id": "HIL", "arr": "08:36:04", "dep": "08:36:49" },
+        { "station_id": "WST", "arr": "08:46:19", "dep": "08:47:04" },
+        { "station_id": "TER", "arr": "08:57:54", "dep": null       }
+      ]
+    },
+    {
+      "id": "UL02", "label": "UL02", "direction": "up", "category": "local",
+      "stops": [
+        { "station_id": "CEN", "arr": null,       "dep": "08:13:00" },
+        { "station_id": "PKT", "arr": "08:18:24", "dep": "08:19:09" },
+        { "station_id": "JUN", "arr": "08:25:54", "dep": "08:26:39" },
+        { "station_id": "RIV", "arr": "08:36:09", "dep": "08:36:54" },
+        { "station_id": "HIL", "arr": "08:49:04", "dep": "08:49:49" },
+        { "station_id": "WST", "arr": "08:59:19", "dep": "09:00:04" },
+        { "station_id": "TER", "arr": "09:10:54", "dep": null       }
+      ]
+    },
+    {
+      "id": "UL03", "label": "UL03", "direction": "up", "category": "local",
+      "stops": [
+        { "station_id": "CEN", "arr": null,       "dep": "08:26:00" },
+        { "station_id": "PKT", "arr": "08:31:24", "dep": "08:32:09" },
+        { "station_id": "JUN", "arr": "08:38:54", "dep": "08:39:39" },
+        { "station_id": "RIV", "arr": "08:49:09", "dep": "08:49:54" },
+        { "station_id": "HIL", "arr": "09:02:04", "dep": "09:02:49" },
+        { "station_id": "WST", "arr": "09:12:19", "dep": "09:13:04" },
+        { "station_id": "TER", "arr": "09:23:54", "dep": null       }
+      ]
+    },
+    {
+      "id": "UL04", "label": "UL04", "direction": "up", "category": "local",
+      "stops": [
+        { "station_id": "CEN", "arr": null,       "dep": "08:39:00" },
+        { "station_id": "PKT", "arr": "08:44:24", "dep": "08:45:09" },
+        { "station_id": "JUN", "arr": "08:51:54", "dep": "08:52:39" },
+        { "station_id": "RIV", "arr": "09:02:09", "dep": "09:02:54" },
+        { "station_id": "HIL", "arr": "09:15:04", "dep": "09:15:49" },
+        { "station_id": "WST", "arr": "09:25:19", "dep": "09:26:04" },
+        { "station_id": "TER", "arr": "09:36:54", "dep": null       }
+      ]
+    },
+    {
+      "id": "UL05", "label": "UL05", "direction": "up", "category": "local",
+      "stops": [
+        { "station_id": "CEN", "arr": null,       "dep": "08:52:00" },
+        { "station_id": "PKT", "arr": "08:57:24", "dep": "08:58:09" },
+        { "station_id": "JUN", "arr": "09:04:54", "dep": "09:05:39" },
+        { "station_id": "RIV", "arr": "09:15:09", "dep": "09:15:54" },
+        { "station_id": "HIL", "arr": "09:28:04", "dep": "09:28:49" },
+        { "station_id": "WST", "arr": "09:38:19", "dep": "09:39:04" },
+        { "station_id": "TER", "arr": "09:49:54", "dep": null       }
+      ]
+    },
+    {
+      "id": "UL06", "label": "UL06", "direction": "up", "category": "local",
+      "stops": [
+        { "station_id": "CEN", "arr": null,       "dep": "09:05:00" },
+        { "station_id": "PKT", "arr": "09:10:24", "dep": "09:11:09" },
+        { "station_id": "JUN", "arr": "09:17:54", "dep": "09:18:39" },
+        { "station_id": "RIV", "arr": "09:28:09", "dep": "09:28:54" },
+        { "station_id": "HIL", "arr": "09:41:04", "dep": "09:41:49" },
+        { "station_id": "WST", "arr": "09:51:19", "dep": "09:52:04" },
+        { "station_id": "TER", "arr": "10:02:54", "dep": null       }
+      ]
+    },
+    {
+      "id": "DL01", "label": "DL01", "direction": "down", "category": "local",
+      "stops": [
+        { "station_id": "TER", "arr": null,       "dep": "08:00:00" },
+        { "station_id": "WST", "arr": "08:10:49", "dep": "08:11:34" },
+        { "station_id": "HIL", "arr": "08:21:04", "dep": "08:21:49" },
+        { "station_id": "RIV", "arr": "08:34:04", "dep": "08:34:49" },
+        { "station_id": "JUN", "arr": "08:44:19", "dep": "08:45:04" },
+        { "station_id": "PKT", "arr": "08:51:49", "dep": "08:52:34" },
+        { "station_id": "CEN", "arr": "08:57:58", "dep": null       }
+      ]
+    },
+    {
+      "id": "DL02", "label": "DL02", "direction": "down", "category": "local",
+      "stops": [
+        { "station_id": "TER", "arr": null,       "dep": "08:15:00" },
+        { "station_id": "WST", "arr": "08:25:49", "dep": "08:26:34" },
+        { "station_id": "HIL", "arr": "08:36:04", "dep": "08:36:49" },
+        { "station_id": "RIV", "arr": "08:49:04", "dep": "08:49:49" },
+        { "station_id": "JUN", "arr": "08:59:19", "dep": "09:00:04" },
+        { "station_id": "PKT", "arr": "09:06:49", "dep": "09:07:34" },
+        { "station_id": "CEN", "arr": "09:12:58", "dep": null       }
+      ]
+    },
+    {
+      "id": "DL03", "label": "DL03", "direction": "down", "category": "local",
+      "stops": [
+        { "station_id": "TER", "arr": null,       "dep": "08:30:00" },
+        { "station_id": "WST", "arr": "08:40:49", "dep": "08:41:34" },
+        { "station_id": "HIL", "arr": "08:51:04", "dep": "08:51:49" },
+        { "station_id": "RIV", "arr": "09:04:04", "dep": "09:04:49" },
+        { "station_id": "JUN", "arr": "09:14:19", "dep": "09:15:04" },
+        { "station_id": "PKT", "arr": "09:21:49", "dep": "09:22:34" },
+        { "station_id": "CEN", "arr": "09:27:58", "dep": null       }
+      ]
+    },
+    {
+      "id": "DL04", "label": "DL04", "direction": "down", "category": "local",
+      "stops": [
+        { "station_id": "TER", "arr": null,       "dep": "08:45:00" },
+        { "station_id": "WST", "arr": "08:55:49", "dep": "08:56:34" },
+        { "station_id": "HIL", "arr": "09:06:04", "dep": "09:06:49" },
+        { "station_id": "RIV", "arr": "09:19:04", "dep": "09:19:49" },
+        { "station_id": "JUN", "arr": "09:29:19", "dep": "09:30:04" },
+        { "station_id": "PKT", "arr": "09:36:49", "dep": "09:37:34" },
+        { "station_id": "CEN", "arr": "09:42:58", "dep": null       }
+      ]
+    },
+    {
+      "id": "DL05", "label": "DL05", "direction": "down", "category": "local",
+      "stops": [
+        { "station_id": "TER", "arr": null,       "dep": "09:00:00" },
+        { "station_id": "WST", "arr": "09:10:49", "dep": "09:11:34" },
+        { "station_id": "HIL", "arr": "09:21:04", "dep": "09:21:49" },
+        { "station_id": "RIV", "arr": "09:34:04", "dep": "09:34:49" },
+        { "station_id": "JUN", "arr": "09:44:19", "dep": "09:45:04" },
+        { "station_id": "PKT", "arr": "09:51:49", "dep": "09:52:34" },
+        { "station_id": "CEN", "arr": "09:57:58", "dep": null       }
+      ]
+    },
+    {
+      "id": "UE01", "label": "UE01", "direction": "up", "category": "express",
+      "stops": [
+        { "station_id": "CEN", "arr": null,       "dep": "08:07:00" },
+        { "station_id": "RIV", "arr": "08:22:14", "dep": "08:23:14" },
+        { "station_id": "HIL", "arr": "08:31:48", "dep": "08:32:48" },
+        { "station_id": "TER", "arr": "08:47:02", "dep": null       }
+      ]
+    },
+    {
+      "id": "UE02", "label": "UE02", "direction": "up", "category": "express",
+      "stops": [
+        { "station_id": "CEN", "arr": null,       "dep": "08:40:00" },
+        { "station_id": "RIV", "arr": "08:55:14", "dep": "08:56:14" },
+        { "station_id": "HIL", "arr": "09:04:48", "dep": "09:05:48" },
+        { "station_id": "TER", "arr": "09:20:02", "dep": null       }
+      ]
+    },
+    {
+      "id": "DE01", "label": "DE01", "direction": "down", "category": "express",
+      "stops": [
+        { "station_id": "TER", "arr": null,       "dep": "08:05:00" },
+        { "station_id": "HIL", "arr": "08:19:22", "dep": "08:20:22" },
+        { "station_id": "RIV", "arr": "08:29:00", "dep": "08:30:00" },
+        { "station_id": "CEN", "arr": "08:45:14", "dep": null       }
+      ]
+    },
+    {
+      "id": "DE02", "label": "DE02", "direction": "down", "category": "express",
+      "stops": [
+        { "station_id": "TER", "arr": null,       "dep": "08:42:00" },
+        { "station_id": "HIL", "arr": "08:56:22", "dep": "08:57:22" },
+        { "station_id": "RIV", "arr": "09:06:00", "dep": "09:07:00" },
+        { "station_id": "CEN", "arr": "09:22:14", "dep": null       }
+      ]
+    },
+    {
+      "id": "DE03", "label": "DE03", "direction": "down", "category": "express",
+      "stops": [
+        { "station_id": "TER", "arr": null,       "dep": "09:19:00" },
+        { "station_id": "HIL", "arr": "09:33:22", "dep": "09:34:22" },
+        { "station_id": "RIV", "arr": "09:43:00", "dep": "09:44:00" },
+        { "station_id": "CEN", "arr": "09:59:14", "dep": null       }
+      ]
+    }
+  ]
+}
