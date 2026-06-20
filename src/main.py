@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from src.theme import STYLESHEET
 from src.model import load_timetable, time_str_to_seconds
+from src.infra import InfrastructureSource, Network
 from src.tdg_scene import TDGScene
 from src.tdg_view import TDGView
 from src.control_bar import ControlBar
@@ -22,19 +23,24 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-DATA_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "timetable.json")
+_DATA_DIR    = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "data"))
+NETWORK_PATH = os.path.join(_DATA_DIR, "network.json")
+NODES_PATH   = os.path.join(_DATA_DIR, "nodes.json")
+BLOCKS_PATH  = os.path.join(_DATA_DIR, "blocks.json")
 
-_LOG_INTERVAL = 2.0   # throttle console log (real seconds)
-_ZOOM_STEP    = 1.30  # per zoom-button click
+_LOG_INTERVAL = 2.0
+_ZOOM_STEP    = 1.30
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, timetable):
+    def __init__(self, timetable, network: Network, infra_source: InfrastructureSource) -> None:
         super().__init__()
-        self.setWindowTitle("TDG — Central to Terminus")
+        self._network = network
+        self._infra_source = infra_source
+        self.setWindowTitle(f"TDG — {timetable.section.name}")
         self.resize(1280, 760)
 
-        scene = TDGScene(timetable)
+        scene = TDGScene(timetable, network)
         self.view = TDGView(scene)
         self.ctrl = ControlBar()
 
@@ -48,7 +54,8 @@ class MainWindow(QMainWindow):
 
         self.statusBar().showMessage(
             f"Section: {timetable.section.name}  |  "
-            f"Stations: {len(timetable.section.stations)}  |  "
+            f"Nodes: {len(network.nodes)}  |  "
+            f"Blocks: {len(network.blocks)}  |  "
             f"Trains: {len(timetable.trains)}  |  "
             "Scroll to pan · Wheel to zoom · Hover a train for info"
         )
@@ -57,7 +64,7 @@ class MainWindow(QMainWindow):
         self._live_state: dict[str, dict] = {}
         self._sim_secs: float    = 0.0
         self._last_msg_real: float = 0.0
-        self._speed_override: float = float(self.ctrl.speed)  # from slider default
+        self._speed_override: float = float(self.ctrl.speed)
         self._paused: bool = False
 
         self._last_log_t: float = 0.0
@@ -76,9 +83,9 @@ class MainWindow(QMainWindow):
         self._timer.timeout.connect(self._tick)
         self._timer.start()
 
-        self._data_path = os.path.normpath(
-            os.path.join(os.path.dirname(__file__), "..", "data", "timetable.json")
-        )
+        # wire infrastructure hot-reload
+        infra_source.infrastructureChanged.connect(self._on_infra_changed)
+
         self._setup_feed()
         self._setup_file_watcher()
 
@@ -103,7 +110,6 @@ class MainWindow(QMainWindow):
     def _on_play_pause(self, playing: bool) -> None:
         self._paused = not playing
         if playing and self._last_msg_real > 0.0:
-            # reset anchor so time resumes from current sim position without jump
             self._last_msg_real = time.monotonic()
 
     @Slot(float)
@@ -114,19 +120,36 @@ class MainWindow(QMainWindow):
     def _on_fit_all(self) -> None:
         self.view.set_fit_mode(True)
 
+    # ── infrastructure hot-reload ────────────────────────────────────────────
+
+    @Slot(object)
+    def _on_infra_changed(self, network: Network) -> None:
+        self._network = network
+        self.view.scene().rebuild_infra(network)
+        log.info(
+            "Infrastructure hot-reloaded — %d nodes, %d blocks",
+            len(network.nodes), len(network.blocks),
+        )
+        self.statusBar().showMessage(
+            f"Infrastructure reloaded — {len(network.nodes)} nodes, "
+            f"{len(network.blocks)} blocks"
+        )
+
     # ── timetable hot-reload ─────────────────────────────────────────────────
 
     def _setup_file_watcher(self) -> None:
-        self._watcher = QFileSystemWatcher([self._data_path], self)
-        self._watcher.fileChanged.connect(self._on_timetable_changed)
+        watched = [NETWORK_PATH, NODES_PATH, BLOCKS_PATH]
+        self._watcher = QFileSystemWatcher(watched, self)
+        self._watcher.fileChanged.connect(self._on_file_changed)
 
     @Slot(str)
-    def _on_timetable_changed(self, path: str) -> None:
-        # Re-add: some editors replace the file, which drops it from the watcher
+    def _on_file_changed(self, path: str) -> None:
         if path not in self._watcher.files():
             self._watcher.addPath(path)
-        # Wait 100 ms so the editor has finished writing before we read
-        QTimer.singleShot(100, lambda: self._reload_timetable(path))
+        if path == NETWORK_PATH:
+            QTimer.singleShot(100, lambda: self._reload_timetable(path))
+        else:
+            QTimer.singleShot(100, self._infra_source.reload)
 
     def _reload_timetable(self, path: str) -> None:
         try:
@@ -135,7 +158,7 @@ class MainWindow(QMainWindow):
             log.warning("Timetable hot-reload failed: %s", exc)
             return
         old_scene = self.view.scene()
-        self.view.swap_scene(TDGScene(tt))
+        self.view.swap_scene(TDGScene(tt, self._network))
         if old_scene:
             old_scene.deleteLater()
         n = len(tt.trains)
@@ -165,28 +188,17 @@ class MainWindow(QMainWindow):
     def _on_feed_message(self, msg: dict) -> None:
         self._msg_count += 1
 
-        # update sim-time estimate
         sim_time_str = msg.get("sim_time", "")
         if sim_time_str:
             try:
                 h, m, s = sim_time_str.split(":")
                 new_secs = int(h) * 3600 + int(m) * 60 + int(s)
                 now_real = time.monotonic()
-
-                if self._last_msg_real > 0.0 and new_secs > self._sim_secs:
-                    dt_real = now_real - self._last_msg_real
-                    dt_sim  = new_secs - self._sim_secs
-                    if dt_real > 0.01 and 0 < dt_sim < 3600:
-                        # keep speed_override tied to feed for smooth display
-                        # only if user hasn't moved the slider away from "auto"
-                        pass   # user controls speed_override via slider
-
                 self._sim_secs      = float(new_secs)
                 self._last_msg_real = now_real
             except (ValueError, AttributeError):
                 pass
 
-        # update live train state
         if msg.get("type") == "snapshot":
             self._live_state = {t["id"]: t for t in msg.get("trains", [])}
         elif msg.get("type") == "update":
@@ -198,12 +210,10 @@ class MainWindow(QMainWindow):
                     "status":        msg.get("status", "scheduled"),
                 }
 
-        # throttled console log
         now = time.monotonic()
         if now - self._last_log_t >= _LOG_INTERVAL:
             self._last_log_t = now
             sim_time = msg.get("sim_time", "?")
-
             if msg.get("type") == "snapshot":
                 trains    = msg.get("trains", [])
                 n_running = sum(1 for t in trains if t["status"] == "running")
@@ -238,35 +248,40 @@ class MainWindow(QMainWindow):
 
 
 def main():
-    data_path = os.path.normpath(DATA_PATH)
-    timetable = load_timetable(data_path)
+    infra_source = InfrastructureSource(NODES_PATH, BLOCKS_PATH)
+    network = infra_source.load()
+    timetable = load_timetable(NETWORK_PATH)
 
     sec = timetable.section
     base = sec.base_time
     print(f"\nSection : {sec.name}")
     print(f"Base time: {base}")
-    print(f"Stations ({len(sec.stations)}):")
-    for st in sec.stations:
-        print(f"  {st.id:4s}  {st.name:<12s}  {st.distance_km:5.1f} km")
+    print(f"Nodes ({len(network.nodes)}):")
+    for n in network.nodes:
+        print(f"  {n.id:5s}  {n.name:<20s}  {n.distance_km:5.1f} km  capacity={n.capacity}")
+    print(f"\nBlocks ({len(network.blocks)}):")
+    for (sid, eid), b in network.blocks.items():
+        print(f"  {b.label}  capacity={b.capacity}")
 
     print(f"\nTrains ({len(timetable.trains)}):")
-    cats = {"local": 0, "express": 0}
-    dirs  = {"up": 0, "down": 0}
     for tr in timetable.trains:
-        cats[tr.category] += 1
-        dirs[tr.direction] += 1
         first = next((s.dep or s.arr for s in tr.stops if s.dep or s.arr), "?")
         last  = next((s.arr or s.dep for s in reversed(tr.stops) if s.arr or s.dep), "?")
         elapsed = time_str_to_seconds(last, base) - time_str_to_seconds(first, base)
         print(f"  {tr.label:6s} {tr.direction:4s} {tr.category:7s}  "
               f"{first} -> {last}  ({elapsed//60:.0f} min, {len(tr.stops)} stops)")
-    print(f"\n  Up: {dirs['up']}  Down: {dirs['down']}  "
-          f"Local: {cats['local']}  Express: {cats['express']}\n")
+
+    # quick smoke-test of locate()
+    print("\nlocate() smoke test:")
+    for km in (0.0, 2.0, 4.0, 12.0, 16.0, 36.0, 40.0):
+        loc = network.locate(km)
+        print(f"  {km:5.1f} km -> {loc}")
+    print()
 
     app = QApplication(sys.argv)
     app.setStyleSheet(STYLESHEET)
 
-    window = MainWindow(timetable)
+    window = MainWindow(timetable, network, infra_source)
     window.show()
 
     sys.exit(app.exec())

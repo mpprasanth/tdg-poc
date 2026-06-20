@@ -6,15 +6,8 @@ from typing import Optional
 
 
 @dataclass
-class Station:
-    id: str
-    name: str
-    distance_km: float
-
-
-@dataclass
 class Stop:
-    station_id: str
+    node_id: str
     arr: Optional[str]  # "HH:MM:SS" or None
     dep: Optional[str]  # "HH:MM:SS" or None
 
@@ -32,7 +25,6 @@ class Train:
 class Section:
     name: str
     base_time: str   # "HH:MM:SS"
-    stations: list[Station] = field(default_factory=list)
 
 
 @dataclass
@@ -54,20 +46,12 @@ def load_timetable(path: str) -> Timetable:
         raw = json.load(f)
 
     sec_raw = raw["section"]
-    stations = [
-        Station(id=s["id"], name=s["name"], distance_km=s["distance_km"])
-        for s in sec_raw["stations"]
-    ]
-    section = Section(
-        name=sec_raw["name"],
-        base_time=sec_raw["base_time"],
-        stations=stations,
-    )
+    section = Section(name=sec_raw["name"], base_time=sec_raw["base_time"])
 
     trains: list[Train] = []
     for t in raw["trains"]:
         stops = [
-            Stop(station_id=st["station_id"], arr=st["arr"], dep=st["dep"])
+            Stop(node_id=st["node_id"], arr=st["arr"], dep=st["dep"])
             for st in t["stops"]
         ]
         trains.append(Train(

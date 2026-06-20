@@ -2,8 +2,9 @@
 """
 TDG feed simulator — standalone TCP server.
 
-Loads data/timetable.json, runs a simulated clock starting at base_time,
-and broadcasts a JSON snapshot every 500 ms to a connected client.
+Loads data/network.json (trains) and data/nodes.json (node km values), runs a
+simulated clock starting at base_time, and broadcasts a JSON snapshot every
+500 ms to a connected client.
 
 Usage:
     python feed/simulator.py [--speed SPEED] [--host HOST] [--port PORT]
@@ -38,7 +39,7 @@ def _fmt_t(secs: float) -> str:
 
 # ── waypoint builder ──────────────────────────────────────────────────────────
 
-def _build_waypoints(stops: list[dict], station_km: dict[str, float]) -> list[tuple[int, float]]:
+def _build_waypoints(stops: list[dict], node_km: dict[str, float]) -> list[tuple[int, float]]:
     """
     Returns a sorted list of (abs_time_secs, distance_km) waypoints.
 
@@ -49,7 +50,7 @@ def _build_waypoints(stops: list[dict], station_km: dict[str, float]) -> list[tu
     """
     wps: list[tuple[int, float]] = []
     for stop in stops:
-        km = station_km[stop["station_id"]]
+        km = node_km[stop["node_id"]]
         for key in ("arr", "dep"):
             t_str = stop.get(key)
             if t_str is None:
@@ -80,7 +81,6 @@ def _position_at(wps: list[tuple[int, float]], eff_t: float) -> tuple[float, str
     if eff_t >= wps[-1][0]:
         return wps[-1][1], "arrived"
 
-    # Walk segments; flat segments (same distance) represent dwells
     for i in range(len(wps) - 1):
         t0, d0 = wps[i]
         t1, d1 = wps[i + 1]
@@ -114,7 +114,9 @@ def _assign_delay_profiles(trains: list[dict]) -> dict[str, float]:
 
 # ── simulation state ──────────────────────────────────────────────────────────
 
-def _build_train_table(raw: dict) -> tuple[int, dict[str, dict]]:
+def _build_train_table(
+    raw: dict, node_km: dict[str, float]
+) -> tuple[int, dict[str, dict]]:
     """
     Returns (base_time_secs, {train_id: train_record}).
 
@@ -125,12 +127,11 @@ def _build_train_table(raw: dict) -> tuple[int, dict[str, dict]]:
         max_delay   float seconds
     """
     base_t = _parse_t(raw["section"]["base_time"])
-    station_km = {s["id"]: s["distance_km"] for s in raw["section"]["stations"]}
     delay_profiles = _assign_delay_profiles(raw["trains"])
 
     table: dict[str, dict] = {}
     for t in raw["trains"]:
-        wps = _build_waypoints(t["stops"], station_km)
+        wps = _build_waypoints(t["stops"], node_km)
         if len(wps) < 2:
             continue
         table[t["id"]] = {
@@ -153,13 +154,11 @@ def _snapshot_trains(trains: dict[str, dict], sim_t: float) -> list[dict]:
     """
     entries: list[dict] = []
     for tr in trains.values():
-        # Filter: not yet in view, or finished long ago
-        if sim_t < tr["first_t"] - 180:   # more than 3 min before departure
+        if sim_t < tr["first_t"] - 180:
             continue
-        if sim_t > tr["last_t"] + 180:    # more than 3 min after arrival
+        if sim_t > tr["last_t"] + 180:
             continue
 
-        # Delay grows linearly from 0 at departure to max_delay at arrival
         journey = tr["last_t"] - tr["first_t"]
         if journey > 0 and tr["max_delay"] > 0:
             progress = max(0.0, min(1.0, (sim_t - tr["first_t"]) / journey))
@@ -183,7 +182,7 @@ def _snapshot_trains(trains: dict[str, dict], sim_t: float) -> list[dict]:
 
 def _serve(conn: socket.socket, base_t: int, trains: dict[str, dict], speed: float) -> None:
     """Drive one connected client until it disconnects."""
-    tick = 0.5          # real seconds per iteration
+    tick = 0.5
     sim_step = tick * speed
     sim_t = float(base_t)
     msg_count = 0
@@ -216,12 +215,16 @@ def main() -> None:
     parser.add_argument("--port",  type=int, default=9000)
     args = parser.parse_args()
 
-    # Resolve timetable path relative to this script's location
-    timetable_path = Path(__file__).parent.parent / "data" / "timetable.json"
-    with open(timetable_path, encoding="utf-8") as f:
-        raw = json.load(f)
+    data_dir = Path(__file__).parent.parent / "data"
+    network_path = data_dir / "network.json"
+    nodes_path   = data_dir / "nodes.json"
 
-    base_t, trains = _build_train_table(raw)
+    with open(network_path, encoding="utf-8") as f:
+        raw = json.load(f)
+    with open(nodes_path, encoding="utf-8") as f:
+        node_km = {n["id"]: n["distance_km"] for n in json.load(f)["nodes"]}
+
+    base_t, trains = _build_train_table(raw, node_km)
 
     delayed = sum(1 for t in trains.values() if t["max_delay"] > 0)
     print(f"Loaded {len(trains)} trains  ({delayed} with delays)")

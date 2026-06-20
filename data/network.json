@@ -1,0 +1,32 @@
+{
+  "section": {
+    "name": "Whitefield to Kundalahalli",
+    "base_time": "08:00:00"
+  },
+  "trains": [
+    {
+      "id": "UL01", "label": "UL01", "direction": "up", "category": "local",
+      "stops": [
+        { "node_id": "WFD",  "arr": null,       "dep": "08:00:00" },
+        { "node_id": "HFCS", "arr": "08:05:24", "dep": "08:06:09" },
+        { "node_id": "KGTP", "arr": "08:12:54", "dep": "08:13:39" },
+        { "node_id": "ITPL", "arr": "08:23:09", "dep": "08:23:54" },
+        { "node_id": "SSSH", "arr": "08:36:04", "dep": "08:36:49" },
+        { "node_id": "NLHL", "arr": "08:46:19", "dep": "08:47:04" },
+        { "node_id": "KHLI", "arr": "08:57:54", "dep": null       }
+      ]
+    },
+    {
+      "id": "UL02", "label": "UL02", "direction": "up", "category": "local",
+      "stops": [
+        { "node_id": "WFD",  "arr": null,       "dep": "08:13:00" },
+        { "node_id": "HFCS", "arr": "08:18:24", "dep": "08:19:09" },
+        { "node_id": "KGTP", "arr": "08:25:54", "dep": "08:26:39" },
+        { "node_id": "ITPL", "arr": "08:36:09", "dep": "08:36:54" },
+        { "node_id": "SSSH", "arr": "08:49:04", "dep": "08:49:49" },
+        { "node_id": "NLHL", "arr": "08:59:19", "dep": "09:00:04" },
+        { "node_id": "KHLI", "arr": "09:10:54", "dep": null       }
+      ]
+    }
+  ]
+}

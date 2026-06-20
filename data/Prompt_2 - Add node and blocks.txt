@@ -1,0 +1,95 @@
+Extend the existing PySide6 TDG (train time–distance graph) app with a data-driven
+infrastructure model (Nodes + Blocks) and a richer hover tooltip. Do the steps in order;
+run the app after Step 5 and again after Step 6 to verify.
+
+DESIGN PRINCIPLE (keep central):
+The rendering/graph layer must hold NO business logic. Nodes and Blocks are infrastructure
+DATA fed into the app from JSON via a dedicated, reloadable data source, so the same data
+can later arrive in real time and the display + plotting update automatically. The view only
+QUERIES the model; all capacity and location logic lives in the model, not the view.
+
+DATA MODEL:
+- Nodes table  = network points (currently stations). Columns: id (primary key), name,
+  distance_km, capacity (= platforms = how many trains the node can hold at once).
+- Blocks table = a track section connecting two ADJACENT nodes. Columns: start_node_id,
+  end_node_id (both FOREIGN KEYS referencing Nodes.id), capacity (= how many trains can be
+  temporarily held in that block). A block has NO id of its own; identify it by its
+  (start_node_id, end_node_id) pair.
+
+STEP 1 — Rename and split the data files:
+  - Rename the existing timetable.json file to network.json and update ALL references to it
+    in the code.
+  - Create data/nodes.json as the single source of truth for nodes. If station definitions
+    currently live in network.json, move them out into nodes.json and carry over capacity.
+  nodes.json contents:
+    {"nodes":[
+      {"id":"WFD","name":"Whitefield","distance_km":0,"capacity":4},
+      {"id":"HFCS","name":"Hope Farm","distance_km":4,"capacity":2},
+      {"id":"KGTP","name":"Tree Park","distance_km":9,"capacity":3},
+      {"id":"ITPL","name":"ITPL","distance_km":16,"capacity":4},
+      {"id":"SSSH","name":"Sathya Sai","distance_km":25,"capacity":2},
+      {"id":"NLHL","name":"Nallurhalli","distance_km":32,"capacity":2},
+      {"id":"KHLI","name":"Kundalahalli","distance_km":40,"capacity":4}
+    ]}
+
+STEP 2 — Create data/blocks.json. Contents:
+  {"blocks":[
+    {"start_node_id":"WFD","end_node_id":"HFCS","capacity":4},
+    {"start_node_id":"HFCS","end_node_id":"KGTP","capacity":2},
+    {"start_node_id":"KGTP","end_node_id":"ITPL","capacity":1},
+    {"start_node_id":"ITPL","end_node_id":"SSSH","capacity":2},
+    {"start_node_id":"SSSH","end_node_id":"NLHL","capacity":1},
+    {"start_node_id":"NLHL","end_node_id":"KHLI","capacity":4}
+  ]}
+
+STEP 3 — Domain model + loader:
+  - Add a Node dataclass (id, name, distance_km, capacity). If the project currently has a
+    Station class, rename it to Node throughout (model, scene, axis labels) while keeping all
+    rendering and animation working.
+  - Add a Block dataclass (start_node_id, end_node_id, capacity). Give it a derived label
+    property, e.g. "<start node name> – <end node name>", for display.
+  - Add a Network (infrastructure) model holding nodes ordered by distance and the blocks,
+    keyed by their (start_node_id, end_node_id) pair.
+  - Add an InfrastructureSource/loader that reads nodes.json + blocks.json and builds the
+    Network. VALIDATE the foreign keys: every block.start_node_id and end_node_id must exist
+    in Nodes, and the two nodes must be adjacent by distance; raise a clear error otherwise.
+  - network.json keeps only section name/base_time and the trains. Train stops reference a
+    node by id; resolve stop positions against the Network. If the existing field is
+    station_id, rename it to node_id for consistency and update network.json to match.
+
+STEP 4 — Reloadable, data-driven plotting:
+  - Give InfrastructureSource a reload() method that re-reads the JSON and emits a Qt signal
+    infrastructureChanged.
+  - On infrastructureChanged, the scene rebuilds node gridlines/labels (and any infra-derived
+    visuals) from the new data. This proves the plot follows the data and is ready for a
+    future real-time infrastructure feed.
+
+STEP 5 — Location query (pure model logic, NOT in the view):
+  Add to Network:
+    locate(distance_km, tol=0.05) -> Location | None
+      - within tol of a node's distance  -> Location(kind="node", id, name, capacity)
+      - else the block whose two endpoint nodes bracket distance_km
+                                          -> Location(kind="block", label, capacity)
+      - out of range -> None
+  RUN THE APP NOW: confirm nodes render from nodes.json, blocks load and pass FK/adjacency
+  validation, and that calling reload() rebuilds the gridlines.
+
+STEP 6 — Tooltip on planned and actual lines:
+  - On hover over a train's PLANNED (dashed) line OR its ACTUAL (solid) line, show a tooltip.
+    Hit-testing must cover BOTH line types.
+  - From the hovered scene point compute time (x -> HH:MM:SS via base_time) and distance
+    (y -> km). Call network.locate(distance) and show in the tooltip:
+        * train label, and whether this is the Planned or Actual line
+        * Time: HH:MM:SS
+        * Distance: NN.N km
+        * Location + capacity:
+            - at a node  -> node name + "platforms: N"
+            - in a block -> block label + "block capacity: N"
+  - Build the tooltip text in a small helper; the view passes the hovered point to the model
+    and renders the returned text — no capacity logic in the view.
+  RUN THE APP: hover a dashed line and a solid line; confirm time, distance, and the correct
+  node OR block capacity appear.
+
+CONSTRAINTS:
+- Do not break existing rendering, animation, or the real-time feed.
+- Keep modules separated (one responsibility each).

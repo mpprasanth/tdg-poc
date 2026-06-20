@@ -3,12 +3,15 @@ import os
 import sys
 from typing import Optional
 
-from PySide6.QtWidgets import QGraphicsScene, QGraphicsPathItem, QGraphicsLineItem, QGraphicsEllipseItem
+from PySide6.QtWidgets import (
+    QGraphicsScene, QGraphicsPathItem, QGraphicsLineItem, QGraphicsEllipseItem,
+)
 from PySide6.QtCore import Qt, QPointF
 from PySide6.QtGui import QPen, QColor, QPainterPath, QBrush
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.model import Timetable, time_str_to_seconds
+from src.infra import Network
 from src import theme
 
 PIXELS_PER_MINUTE: float = 8.0
@@ -80,33 +83,36 @@ class TDGScene(QGraphicsScene):
     Scene coordinate system
     ────────────────────────
     x = (abs_seconds - base_secs) * PIXELS_PER_MINUTE / 60
-    y = distance_km * PIXELS_PER_KM   (0 = top station)
+    y = distance_km * PIXELS_PER_KM   (0 = first node)
     """
 
-    def __init__(self, timetable: Timetable) -> None:
+    def __init__(self, timetable: Timetable, network: Network) -> None:
         super().__init__()
         self.timetable = timetable
-        self.station_map = {s.id: s for s in timetable.section.stations}
+        self.network = network
+        self.node_map = {n.id: n for n in network.nodes}
         self._base_secs: int = _abs_secs(timetable.section.base_time)
 
-        self.station_y_scene: dict[str, float] = {}
+        self.node_y_scene: dict[str, float] = {}
         self.time_ticks_x: list[tuple[str, float]] = []
 
         self._train_wps: dict[str, list[tuple[float, float]]] = {}
         self._train_planned_pts: dict[str, list[QPointF]] = {}
 
+        self._x_min: float = 0.0
+        self._x_max: float = 0.0
         self._y_min: float = 0.0
         self._y_max: float = 0.0
+
+        self._node_line_items: list[QGraphicsLineItem] = []
 
         # dynamic items
         self._now_line: Optional[QGraphicsLineItem] = None
         self._actual_paths: dict[str, QGraphicsPathItem] = {}
         self._head_items: dict[str, tuple[QGraphicsEllipseItem, QGraphicsEllipseItem]] = {}
-
-        # last-computed actual polyline points (used for tooltip proximity)
         self._actual_pts: dict[str, list[QPointF]] = {}
 
-        self._build()
+        self._build(network)
         self._precompute_meets()
         self._create_live_items()
 
@@ -134,17 +140,13 @@ class TDGScene(QGraphicsScene):
                 return d0 + frac * (d1 - d0)
         return wps[-1][1]
 
-    # ── tooltip helpers ──────────────────────────────────────────────────────
+    # ── model queries (no business logic, pure lookups) ──────────────────────
 
-    def nearest_station_name(self, km: float) -> str:
-        stations = self.timetable.section.stations
-        return min(stations, key=lambda s: abs(s.distance_km - km)).name
+    def nearest_node_name(self, km: float) -> str:
+        return min(self.network.nodes, key=lambda n: abs(n.distance_km - km)).name
 
     def nearest_train_at(self, scene_pos: QPointF, threshold: float) -> Optional[str]:
-        """
-        Return train_id of the actual polyline nearest to scene_pos within
-        threshold scene-units, or None.  Used as fallback when itemAt() misses.
-        """
+        """Return train_id of actual polyline nearest to scene_pos within threshold, or None."""
         best_tid: Optional[str] = None
         best_d2 = threshold * threshold
         for tid, pts in self._actual_pts.items():
@@ -157,11 +159,87 @@ class TDGScene(QGraphicsScene):
                     best_tid = tid
         return best_tid
 
+    def nearest_line_at(
+        self, scene_pos: QPointF, threshold: float
+    ) -> Optional[tuple[str, str]]:
+        """Return (train_id, 'Planned'|'Actual') for the nearest visible line, or None."""
+        best_tid: Optional[str] = None
+        best_type: str = ""
+        best_d2 = threshold * threshold
+
+        for train in self.timetable.trains:
+            tid = train.id
+
+            # Actual polyline (solid — only present when simulator is running)
+            actual = self._actual_pts.get(tid, [])
+            if len(actual) >= 2:
+                for k in range(len(actual) - 1):
+                    d2 = _pt_seg_dist2(scene_pos, actual[k], actual[k + 1])
+                    if d2 < best_d2:
+                        best_d2 = d2
+                        best_tid = tid
+                        best_type = "Actual"
+
+            # Planned polyline (dashed — always visible)
+            planned = self._train_planned_pts.get(tid, [])
+            if len(planned) >= 2:
+                for k in range(len(planned) - 1):
+                    d2 = _pt_seg_dist2(scene_pos, planned[k], planned[k + 1])
+                    if d2 < best_d2:
+                        best_d2 = d2
+                        best_tid = tid
+                        best_type = "Planned"
+
+        return (best_tid, best_type) if best_tid is not None else None
+
+    def build_line_tooltip(
+        self, scene_pos: QPointF, train_id: str, line_type: str
+    ) -> str:
+        """
+        Build HTML tooltip for a hovered planned or actual line segment.
+        All capacity / location logic lives here, not in the view.
+        """
+        train = next((t for t in self.timetable.trains if t.id == train_id), None)
+        if train is None:
+            return ""
+
+        # x → absolute wall-clock time
+        abs_secs = self._base_secs + scene_pos.x() * 60.0 / PIXELS_PER_MINUTE
+        total = int(abs_secs) % 86400
+        time_str = f"{total // 3600:02d}:{(total % 3600) // 60:02d}:{total % 60:02d}"
+
+        # y → distance in km
+        distance_km = scene_pos.y() / PIXELS_PER_KM
+
+        # query infrastructure model — no capacity logic below this line
+        loc = self.network.locate(distance_km)
+        if loc is None:
+            loc_line = f"{distance_km:.1f} km (out of range)"
+            cap_line = ""
+        elif loc.kind == "node":
+            loc_line = loc.name
+            cap_line = f"<br>Platforms: {loc.capacity}"
+        else:
+            loc_line = loc.label
+            cap_line = f"<br>Block cap: {loc.capacity}"
+
+        cat = f"{train.direction} {train.category}"
+        return (
+            f"<div style='min-width:260px'>"
+            f"<b>{train.label}</b>&nbsp;&nbsp;"
+            f"<span style='color:{theme.TEXT_SECONDARY}'>{cat}</span>"
+            f"&nbsp;—&nbsp;{line_type}<br>"
+            f"Time:&nbsp;&nbsp;&nbsp;&nbsp; <b>{time_str}</b><br>"
+            f"Distance: <b>{distance_km:.1f} km</b><br>"
+            f"Location: {loc_line}"
+            f"{cap_line}"
+            f"</div>"
+        )
+
     # ── static build ─────────────────────────────────────────────────────────
 
-    def _build(self) -> None:
+    def _build(self, network: Network) -> None:
         tt = self.timetable
-        sec = tt.section
         base_secs = self._base_secs
 
         all_elapsed = [
@@ -173,16 +251,11 @@ class TDGScene(QGraphicsScene):
         ]
         t_max = int((max(all_elapsed) // 300 + 2) * 300)
 
-        x_min = 0.0
-        x_max = t_max * PIXELS_PER_MINUTE / 60.0
-        self._y_min = self.sy(sec.stations[0].distance_km)
-        self._y_max = self.sy(sec.stations[-1].distance_km)
+        self._x_min = 0.0
+        self._x_max = t_max * PIXELS_PER_MINUTE / 60.0
 
-        st_pen = QPen(QColor(theme.STATION_LINE)); st_pen.setWidthF(1.0); st_pen.setCosmetic(True)
-        for station in sec.stations:
-            y = self.sy(station.distance_km)
-            self.station_y_scene[station.id] = y
-            self.addLine(x_min, y, x_max, y, st_pen).setZValue(-2)
+        # node gridlines (tracked for infra hot-reload)
+        self._build_infra_items(network)
 
         minor_pen = QPen(QColor(theme.TIME_TICK)); minor_pen.setWidthF(1.0); minor_pen.setCosmetic(True)
         major_pen = QPen(QColor(theme.GRID_MAJOR)); major_pen.setWidthF(1.0); major_pen.setCosmetic(True)
@@ -201,7 +274,39 @@ class TDGScene(QGraphicsScene):
         for train in tt.trains:
             self._add_planned_line(train)
 
-        self.setSceneRect(-5.0, -15.0, x_max + 30.0, self._y_max + 40.0)
+        self.setSceneRect(-5.0, -15.0, self._x_max + 30.0, self._y_max + 40.0)
+
+    def _build_infra_items(self, network: Network) -> None:
+        """Draw (or redraw) node gridlines. Items tracked in _node_line_items for rebuild."""
+        for item in self._node_line_items:
+            self.removeItem(item)
+        self._node_line_items.clear()
+
+        self.network = network
+        self.node_map = {n.id: n for n in network.nodes}
+        self.node_y_scene.clear()
+
+        st_pen = QPen(QColor(theme.STATION_LINE))
+        st_pen.setWidthF(1.0)
+        st_pen.setCosmetic(True)
+
+        for node in network.nodes:
+            y = self.sy(node.distance_km)
+            self.node_y_scene[node.id] = y
+            item = self.addLine(self._x_min, y, self._x_max, y, st_pen)
+            item.setZValue(-2)
+            self._node_line_items.append(item)
+
+        self._y_min = self.sy(network.nodes[0].distance_km)
+        self._y_max = self.sy(network.nodes[-1].distance_km)
+
+    def rebuild_infra(self, network: Network) -> None:
+        """Hot-reload: replace node gridlines from updated Network data."""
+        self._build_infra_items(network)
+        if self._now_line is not None:
+            ln = self._now_line.line()
+            self._now_line.setLine(ln.x1(), self._y_min, ln.x1(), self._y_max)
+        self.update()
 
     def _add_planned_line(self, train) -> None:
         base_secs = self._base_secs
@@ -209,8 +314,8 @@ class TDGScene(QGraphicsScene):
         wps: list[tuple[float, float]] = []
 
         for stop in train.stops:
-            station = self.station_map[stop.station_id]
-            km = station.distance_km
+            node = self.node_map[stop.node_id]
+            km = node.distance_km
             y = self.sy(km)
 
             for t_str in (stop.arr, stop.dep):
@@ -281,7 +386,7 @@ class TDGScene(QGraphicsScene):
             act = self.addPath(QPainterPath(), act_pen, no_brush)
             act.setZValue(3)
             act.setVisible(False)
-            act.setData(_DATA_TRAIN_ID, train.id)   # for tooltip lookup
+            act.setData(_DATA_TRAIN_ID, train.id)
             self._actual_paths[train.id] = act
 
             ring_pen = QPen(QColor(theme.BACKGROUND)); ring_pen.setWidthF(2.5); ring_pen.setCosmetic(True)
@@ -325,12 +430,11 @@ class TDGScene(QGraphicsScene):
             status = str(state.get("status", "scheduled"))
             dx = delay * PIXELS_PER_MINUTE / 60.0
 
-            # actual polyline: planned shifted right by delay, clipped to NOW
             planned = self._train_planned_pts.get(train.id, [])
             if len(planned) >= 2:
                 actual_pts = [QPointF(p.x() + dx, p.y()) for p in planned]
                 clipped = _clip_at_x(actual_pts, sx_now)
-                self._actual_pts[train.id] = clipped   # cache for tooltip
+                self._actual_pts[train.id] = clipped
                 if len(clipped) >= 2:
                     path = QPainterPath()
                     path.moveTo(clipped[0])

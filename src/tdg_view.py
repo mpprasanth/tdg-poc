@@ -3,7 +3,7 @@ import os
 import sys
 
 from PySide6.QtWidgets import QGraphicsView, QGraphicsItem
-from PySide6.QtCore import Qt, QPointF, QRectF, QTimer
+from PySide6.QtCore import Qt, QPointF, QRectF, QRect, QTimer
 from PySide6.QtGui import (
     QPainter, QColor, QFont, QFontMetrics, QWheelEvent, QMouseEvent,
 )
@@ -90,7 +90,7 @@ class TDGView(QGraphicsView):
     # ── tooltip ───────────────────────────────────────────────────────────────
 
     def _tooltip_for_train(self, train_id: str) -> str:
-        from PySide6.QtWidgets import QToolTip  # local import to avoid top-level cycle
+        from PySide6.QtWidgets import QToolTip
 
         state = self._live_state.get(train_id)
         train = next((t for t in self._tdg.timetable.trains if t.id == train_id), None)
@@ -108,7 +108,7 @@ class TDGView(QGraphicsView):
         else:
             delay_str = "on time"
 
-        nearest = self._tdg.nearest_station_name(km)
+        nearest = self._tdg.nearest_node_name(km)
         cat = f"{train.direction} {train.category}"
 
         return (
@@ -121,24 +121,26 @@ class TDGView(QGraphicsView):
     def _update_tooltip(self, vp_pos, global_pos) -> None:
         from PySide6.QtWidgets import QToolTip
 
-        # 1. direct item hit (catches head dots / rings reliably)
+        scene_pos = self.mapToScene(vp_pos)
+        scale = self.transform().m11()
+        threshold = 8.0 / scale if scale > 0 else 8.0
+
+        # 1. Head dot / ring hit (z ≥ 5) → live-state tooltip
         item = self.itemAt(vp_pos)
-        train_id: str | None = item.data(0) if item is not None else None
-
-        # 2. proximity to actual polylines (fallback for cosmetic thin lines)
-        if not train_id:
-            scene_pos = self.mapToScene(vp_pos)
-            scale = self.transform().m11()
-            threshold = 8.0 / scale if scale > 0 else 8.0  # 8 vp-px in scene units
-            train_id = self._tdg.nearest_train_at(scene_pos, threshold)
-
-        if train_id:
-            text = self._tooltip_for_train(train_id)
+        if item is not None and item.data(0) and item.zValue() >= 5:
+            tid = item.data(0)
+            text = self._tooltip_for_train(tid)
             if text:
-                QToolTip.showText(global_pos, text, self)
+                QToolTip.showText(global_pos, text, self, QRect(), 10000)
                 return
 
-        QToolTip.hideText()
+        # 2. Proximity to planned or actual lines → line tooltip
+        result = self._tdg.nearest_line_at(scene_pos, threshold)
+        if result is not None:
+            text = self._tdg.build_line_tooltip(scene_pos, result[0], result[1])
+            QToolTip.showText(global_pos, text, self, QRect(), 10000)
+        else:
+            QToolTip.hideText()
 
     # ── zoom (wheel toward cursor) ────────────────────────────────────────────
 
@@ -215,15 +217,15 @@ class TDGView(QGraphicsView):
         primary   = QColor(theme.TEXT_PRIMARY)
         secondary = QColor(theme.TEXT_SECONDARY)
 
-        # ── station labels pinned to left edge ───────────────────────────────
-        for station in self._tdg.timetable.section.stations:
-            y_s = self._tdg.station_y_scene[station.id]
+        # ── node labels pinned to left edge ─────────────────────────────────
+        for node in self._tdg.network.nodes:
+            y_s = self._tdg.node_y_scene[node.id]
             y_v = self.mapFromScene(QPointF(0.0, y_s)).y()
 
             if y_v < -text_h or y_v > vp_h + text_h:
                 continue
 
-            text = station.name
+            text = node.name
             tw = fm.horizontalAdvance(text)
             baseline = int(y_v) + text_h // 4
 

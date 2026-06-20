@@ -1,0 +1,11 @@
+{
+  "nodes": [
+    {"id": "WFD",  "name": "Whitefield",   "distance_km": 0,  "capacity": 4},
+    {"id": "HFCS", "name": "Hope Farm",    "distance_km": 4,  "capacity": 2},
+    {"id": "KGTP", "name": "Tree Park",    "distance_km": 9,  "capacity": 3},
+    {"id": "ITPL", "name": "ITPL",         "distance_km": 16, "capacity": 4},
+    {"id": "SSSH", "name": "Sathya Sai",   "distance_km": 25, "capacity": 2},
+    {"id": "NLHL", "name": "Nallurhalli",  "distance_km": 32, "capacity": 2},
+    {"id": "KHLI", "name": "Kundalahalli", "distance_km": 40, "capacity": 4}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "blocks": [
+    {"start_node_id": "WFD",  "end_node_id": "HFCS", "capacity": 4},
+    {"start_node_id": "HFCS", "end_node_id": "KGTP", "capacity": 2},
+    {"start_node_id": "KGTP", "end_node_id": "ITPL", "capacity": 1},
+    {"start_node_id": "ITPL", "end_node_id": "SSSH", "capacity": 2},
+    {"start_node_id": "SSSH", "end_node_id": "NLHL", "capacity": 1},
+    {"start_node_id": "NLHL", "end_node_id": "KHLI", "capacity": 4}
+  ]
+}
